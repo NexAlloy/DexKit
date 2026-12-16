@@ -152,7 +152,6 @@ enum class MatcherCacheScope : uint8_t {
     InterfaceMatchers,
     FieldMatchers,
     MethodMatchers,
-    OpCodeMatchers,
     MethodUsingStringsKeywords,
     UsingFieldMatchers,
     UsingNumbers,
@@ -1280,6 +1279,16 @@ bool DexItem::IsInterfacesMatched(uint32_t type_idx, const schema::InterfacesMat
         }
     }
     if (matcher->interfaces()) {
+        const auto required_count = matcher->interfaces()->size();
+        if (required_count > interfaces.size() ||
+            (matcher->match_type() == schema::MatchType::Equal && required_count != interfaces.size())) return false;
+        if (required_count == 1) {
+            const auto *required = matcher->interfaces()->Get(0);
+            for (size_t i = 0; i < interfaces.size(); ++i) {
+                if (IsClassMatched(interfaces[i], required)) return true;
+            }
+            return false;
+        }
         auto IsClassMatched = [this](uint32_t type_idx, const schema::ClassMatcher *matcher) {
             return this->IsClassMatched(type_idx, matcher);
         };
@@ -1433,9 +1442,6 @@ bool DexItem::IsMethodMatched(uint32_t method_idx, const schema::MethodMatcher *
     if (!IsClassMatched(method_def.class_idx, matcher->declaring_class())) {
         return false;
     }
-    if (!IsOpCodesMatched(method_idx, matcher->op_codes())) {
-        return false;
-    }
     if (!IsMethodUsingStringsMatched(method_idx, matcher)) {
         return false;
     }
@@ -1462,6 +1468,14 @@ bool DexItem::IsMethodMatched(uint32_t method_idx, const schema::MethodMatcher *
         return false;
     }
     if (!IsUsingNumbersMatched(method_idx, matcher)) {
+        return false;
+    }
+    // Keep root matchers eligible for class/string routing. Scan the bytecode
+    // only after signature and indexed reference predicates have passed.
+    if (!IsOpCodesMatched(method_idx, matcher->op_codes())) {
+        return false;
+    }
+    if (matcher->instructions() && !MatchesInstructions(method_idx, *matcher->instructions())) {
         return false;
     }
     if (!HasLogicalGroups(matcher)) {
@@ -1546,52 +1560,36 @@ bool DexItem::IsOpCodesMatched(uint32_t method_idx, const schema::OpCodesMatcher
             return false;
         }
     }
-    if (matcher->op_codes()) {
-        if (matcher->op_codes()->size() > op_code_size) {
-            return false;
+    const auto *pattern = matcher->op_codes();
+    if (!pattern || !pattern->size()) return true;
+    const size_t size = pattern->size();
+    if (size > op_code_size) return false;
+
+    // Match directly on the cached byte span. Allocating a KMP table for each
+    // method dominates short patterns, especially single-opcode searches.
+    const auto mode = matcher->match_type();
+    if (mode == schema::OpCodeMatchType::Equal && size != op_code_size) return false;
+    const auto *start = opcodes.data();
+    const auto *last = start + (op_code_size - size);
+    if (mode == schema::OpCodeMatchType::EndWith) start = last;
+    if (mode != schema::OpCodeMatchType::Contains) last = start;
+    size_t anchor = 0;
+    while (anchor < size && pattern->Get(anchor) < 0) ++anchor;
+    if (anchor == size) return true;
+    const auto first = static_cast<uint8_t>(pattern->Get(anchor));
+    while (start <= last) {
+        auto *hit = static_cast<const uint8_t *>(std::memchr(start + anchor, first, last - start + 1));
+        if (!hit) return false;
+        start = hit - anchor;
+        size_t i = anchor + 1;
+        for (; i < size; ++i) {
+            const auto op = pattern->Get(i);
+            if (op >= 0 && start[i] != static_cast<uint8_t>(op)) break;
         }
-
-        typedef std::vector<std::optional<uint8_t>> OpCodeMatcher;
-        auto ptr = GetMatcherCache<OpCodeMatcher>(MatcherCacheScope::OpCodeMatchers, POINT_CASE(matcher->op_codes()),
-                                                  [&]() {
-            auto vec = OpCodeMatcher{};
-            for (auto opcode : *matcher->op_codes()) {
-                if (opcode < 0) {
-                    vec.emplace_back(std::nullopt);
-                } else {
-                    vec.emplace_back(opcode);
-                }
-            }
-            return vec;
-        });
-
-        auto &matcher_opcodes = *ptr;
-        if (matcher_opcodes.size() > op_code_size) {
-            return false;
-        }
-
-        if (!matcher_opcodes.empty()) {
-            bool condition = false;
-            if (matcher->match_type() == schema::OpCodeMatchType::EndWith) {
-                // kmp::FindIndex returns the first occurrence, which is not
-                // necessarily the tail; compare the tail directly.
-                condition = std::equal(matcher_opcodes.begin(), matcher_opcodes.end(), opcodes.end() - matcher_opcodes.size());
-            } else {
-                auto index = kmp::FindIndex(opcodes, matcher_opcodes);
-                switch (matcher->match_type()) {
-                    case schema::OpCodeMatchType::Equal: condition = index == 0 && matcher_opcodes.size() == op_code_size; break;
-                    case schema::OpCodeMatchType::StartWith: condition = index == 0; break;
-                    case schema::OpCodeMatchType::Contains: condition = index != -1; break;
-                    default: break;
-                }
-            }
-            if (!condition) {
-                return false;
-            }
-        }
-
+        if (i == size) return true;
+        ++start;
     }
-    return true;
+    return false;
 }
 
 bool DexItem::IsMethodUsingStringsMatched(uint32_t method_idx, const schema::MethodMatcher *matcher) {
@@ -1690,6 +1688,15 @@ bool DexItem::IsUsingFieldsMatched(uint32_t method_idx, const schema::MethodMatc
         return this->IsUsingFieldMatched(DecodeFieldUse(field), matcher);
     };
     const auto &using_fields = this->method_using_field_ids[method_idx];
+
+    if (matcher->using_fields()->size() > using_fields.size()) return false;
+    if (matcher->using_fields()->size() == 1) {
+        const auto *required = matcher->using_fields()->Get(0);
+        for (auto field : using_fields) {
+            if (IsUsingFieldMatched(field, required)) return true;
+        }
+        return false;
+    }
 
     typedef std::vector<const schema::UsingFieldMatcher *> UsingFieldMatcher;
     auto ptr = GetMatcherCache<UsingFieldMatcher>(MatcherCacheScope::UsingFieldMatchers, POINT_CASE(matcher->using_fields()),

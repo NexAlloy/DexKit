@@ -381,6 +381,10 @@ class MainHook : IXposedHookLoadPackage {
 
 </p></details>
 
+## Instruction matching
+
+The experimental `MethodMatcher.instructions` API matches ordered instructions, operands and relative positions in native code. See the [instruction example](doc-source/src/en/guide/example.md#instruction-matching).
+
 ## Modifiers and DEX Access Flags
 
 Matchers and result objects expose two independent views:

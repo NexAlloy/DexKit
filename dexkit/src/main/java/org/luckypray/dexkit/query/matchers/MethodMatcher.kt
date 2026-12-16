@@ -25,6 +25,7 @@ package org.luckypray.dexkit.query.matchers
 
 import com.google.flatbuffers.FlatBufferBuilder
 import org.luckypray.dexkit.DexAccessFlags
+import org.luckypray.dexkit.annotations.DexKitExperimentalApi
 import org.luckypray.dexkit.InnerMethodMatcher
 import org.luckypray.dexkit.query.MethodMatcherList
 import org.luckypray.dexkit.query.NumberEncodeValueMatcherList
@@ -46,7 +47,17 @@ import org.luckypray.dexkit.wrap.DexMethod
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 
+@OptIn(DexKitExperimentalApi::class)
 class MethodMatcher : BaseMatcher, IAnnotationEncodeValue {
+    private var instructionSequence: List<InstructionMatcher>? = null
+
+    /** Match a sequence of instructions and operands, including relative gaps. */
+    @DexKitExperimentalApi
+    fun instructions(steps: List<InstructionMatcher>) = also {
+        require(steps.isNotEmpty() && !steps.first().before)
+        instructionSequence = steps.toList()
+    }
+
     var nameMatcher: StringMatcher? = null
         private set
     var modifiersMatcher: AccessFlagsMatcher? = null
@@ -1515,8 +1526,70 @@ class MethodMatcher : BaseMatcher, IAnnotationEncodeValue {
         fun create(descriptor: String) = MethodMatcher(descriptor)
     }
 
+    // Every top-level step must match. A gap or a reversed search ends a forward
+    // opcode run. Alternatives cannot supply an individually required operand.
+    private fun List<InstructionMatcher>.opcodeConstraint(): OpCodesMatcher? {
+        var bestStart = 0
+        var bestLength = 0
+        var length = 0
+        forEachIndexed { index, step ->
+            length = when {
+                step.opcodes?.singleOrNull() == null -> 0
+                !step.before && step.gap.first == 0 && step.gap.last == 0 -> length + 1
+                else -> 1
+            }
+            if (length > bestLength) {
+                bestStart = index - length + 1
+                bestLength = length
+            }
+        }
+        if (bestLength == 0) return null
+        return OpCodesMatcher(List(bestLength) { this[bestStart + it].opcodes!!.single() })
+    }
+
+    private fun StringMatcher.exactTypeName(): String? {
+        if (matchType != StringMatchType.Equals || ignoreCase) return null
+        val descriptor = value ?: return null
+        val type = descriptor.trimStart('[')
+        if (!(type.length == 1 && type[0] in "ZBCSIJFDV" || type.startsWith('L') && type.endsWith(';'))) return null
+        return DexSignUtil.getTypeName(descriptor)
+    }
+
+    private fun List<InstructionMatcher>.requiredField() = firstNotNullOfOrNull { step ->
+        if (step.operand != InstructionMatcher.Operand.Field) return@firstNotNullOfOrNull null
+        val owner = step.owner?.exactTypeName()
+        val fieldType = step.type?.exactTypeName()
+        if (owner == null && fieldType == null && step.name == null) return@firstNotNullOfOrNull null
+        UsingFieldMatcher().apply {
+            owner?.let { declaredClass(it) }
+            fieldType?.let { type(it) }
+            step.name?.let { name(it) }
+        }
+    }
+
+    private fun List<InstructionMatcher>.requiredInvoke() = firstOrNull { it.operand == InstructionMatcher.Operand.Method }?.let { step ->
+        MethodMatcher().apply {
+            step.owner?.exactTypeName()?.let { declaredClass(it) }
+            step.name?.let { name(it) }
+            step.type?.exactTypeName()?.let { returnType(it) }
+            step.parameters?.let { params -> paramTypes(params.map { it.exactTypeName() }) }
+        }
+    }
+
     @OptIn(ExperimentalUnsignedTypes::class)
     override fun innerBuild(fbb: FlatBufferBuilder): Int {
+        // Reuse the native indexes without mutating the caller's matcher. One required
+        // reference per kind is safe even when steps can revisit the same instruction.
+        val steps = instructionSequence
+        val opCodes = opCodesMatcher ?: steps?.opcodeConstraint()
+        val strings = usingStringsMatcher ?: steps?.firstNotNullOfOrNull {
+            if (it.operand == InstructionMatcher.Operand.String) it.type else null
+        }?.let { listOf(it) }
+        val fields = usingFieldsMatcher ?: steps?.requiredField()?.let { listOf(it) }
+        val numbers = usingNumbersMatcher ?: steps?.firstNotNullOfOrNull { it.literal }
+            ?.let { listOf(NumberEncodeValueMatcher().value(it)) }
+        val invokes = invokeMethodsMatcher ?: steps?.requiredInvoke()?.let { MethodsMatcher().add(it) }
+
         val root = InnerMethodMatcher.createMethodMatcher(
             fbb,
             nameMatcher?.build(fbb) ?: 0,
@@ -1526,16 +1599,16 @@ class MethodMatcher : BaseMatcher, IAnnotationEncodeValue {
             returnTypeMatcher?.build(fbb) ?: 0,
             paramsMatcher?.build(fbb) ?: 0,
             annotationsMatcher?.build(fbb) ?: 0,
-            opCodesMatcher?.build(fbb) ?: 0,
-            usingStringsMatcher?.map { it.build(fbb) }?.toIntArray()
+            opCodes?.build(fbb) ?: 0,
+            strings?.map { it.build(fbb) }?.toIntArray()
                 ?.let { fbb.createVectorOfTables(it) } ?: 0,
-            usingFieldsMatcher?.map { it.build(fbb) }?.toIntArray()
+            fields?.map { it.build(fbb) }?.toIntArray()
                 ?.let { fbb.createVectorOfTables(it) } ?: 0,
-            usingNumbersMatcher?.map { it.type!!.value }?.toUByteArray()
+            numbers?.map { it.type!!.value }?.toUByteArray()
                 ?.let { InnerMethodMatcher.createUsingNumbersTypeVector(fbb, it) } ?: 0,
-            usingNumbersMatcher?.map { (it.value as BaseMatcher).build(fbb) }?.toIntArray()
+            numbers?.map { (it.value as BaseMatcher).build(fbb) }?.toIntArray()
                 ?.let { InnerMethodMatcher.createUsingNumbersVector(fbb, it) } ?: 0,
-            invokeMethodsMatcher?.build(fbb) ?: 0,
+            invokes?.build(fbb) ?: 0,
             callerMethodsMatcher?.build(fbb) ?: 0,
             protoShortyMatcher?.let { fbb.createString(it) } ?: 0,
             allOfMatchers?.map { it.build(fbb) }?.toIntArray()
@@ -1543,7 +1616,10 @@ class MethodMatcher : BaseMatcher, IAnnotationEncodeValue {
             anyOfMatchers?.map { it.build(fbb) }?.toIntArray()
                 ?.let { fbb.createVectorOfTables(it) } ?: 0,
             noneOfMatchers?.map { it.build(fbb) }?.toIntArray()
-                ?.let { fbb.createVectorOfTables(it) } ?: 0
+                ?.let { fbb.createVectorOfTables(it) } ?: 0,
+            instructionSequence?.let { steps ->
+                fbb.createVectorOfTables(steps.map { it.build(fbb) }.toIntArray())
+            } ?: 0
         )
         fbb.finish(root)
         return root

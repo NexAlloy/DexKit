@@ -1629,6 +1629,82 @@ std::vector<InstructionBean> DexItem::GetInstructions(uint32_t method_idx) {
     return instructions;
 }
 
+bool DexItem::MatchesInstructions(uint32_t method_idx,
+        const flatbuffers::Vector<flatbuffers::Offset<schema::InstructionMatcher>> &steps) {
+    if (!steps.size()) return true;
+    const auto instructions = GetInstructions(method_idx);
+    if (instructions.empty()) return false;
+    const auto owner = reader.MethodIds()[method_idx].class_idx;
+    auto matches = [&](auto &self, const InstructionBean &ins, const schema::InstructionMatcher &step) -> bool {
+        if (const auto *choices = step.alternatives()) {
+            for (const auto *choice : *choices) {
+                if (self(self, ins, *choice)) return true;
+            }
+            return false;
+        }
+        const auto *ops = step.opcodes();
+        if (ops && std::find(ops->begin(), ops->end(), ins.opcode) == ops->end()) return false;
+        if (step.operand() == schema::OperandType::None) return true;
+        if (ins.operand_type != step.operand()) return false;
+        auto member_matches = [&](const auto &member) {
+            return (!step.same_owner() || owner == member.class_idx)
+                    && IsStringMatched(type_names[member.class_idx], step.owner())
+                    && IsStringMatched(strings[member.name_idx], step.name());
+        };
+        const auto idx = ins.operand_index;
+        switch (ins.operand_type) {
+            case schema::OperandType::String:
+                return IsStringMatched(ins.string_value, step.type());
+            case schema::OperandType::Literal:
+                return ins.literal_value == step.literal();
+            case schema::OperandType::ClassRef:
+                return IsStringMatched(type_names[idx], step.type());
+            case schema::OperandType::FieldRef: {
+                const auto &field = reader.FieldIds()[idx];
+                return member_matches(field) && IsStringMatched(type_names[field.type_idx], step.type());
+            }
+            case schema::OperandType::MethodRef: {
+                const auto &method = reader.MethodIds()[idx];
+                if (!member_matches(method)) return false;
+                const auto &proto = reader.ProtoIds()[method.proto_idx];
+                if (!IsStringMatched(type_names[proto.return_type_idx], step.type())) return false;
+                if (auto *params = step.parameters()) {
+                    const auto *types = proto_type_list[method.proto_idx];
+                    if (params->size() != (types ? types->size : 0)) return false;
+                    for (uint32_t i = 0; i < params->size(); ++i) {
+                        if (!IsStringMatched(type_names[types->list[i].type_idx], params->Get(i))) return false;
+                    }
+                }
+                return true;
+            }
+            default: return false;
+        }
+    };
+
+    // Prefix counts of reachable positions let each step test an entire gap range
+    // in O(1), even when the search reverses direction or many prefixes overlap.
+    const int64_t n = instructions.size();
+    std::vector<uint32_t> previous(n + 1), current(n + 1);
+    for (uint32_t k = 0; k < steps.size(); ++k) {
+        const auto &step = *steps.Get(k);
+        const int64_t min = step.min_gap(), max = step.max_gap();
+        for (int64_t i = 0; i < n; ++i) {
+            bool reachable = i >= min && i <= max;
+            if (k != 0) {
+                const auto lo = std::max<int64_t>(0, step.before() ? i + min + 1 : i - max - 1);
+                const auto hi = std::min<int64_t>(n, step.before() ? i + max + 2 : i - min);
+                reachable = lo < hi && previous[lo] != previous[hi];
+            }
+            const bool hit = reachable && matches(matches, instructions[i], step);
+            if (hit && k + 1 == steps.size()) return true;
+            current[i + 1] = current[i] + hit;
+        }
+        if (current.back() == 0) return false;
+        previous.swap(current);
+    }
+    return false;
+}
+
 bool DexItem::CheckAllTypeNamesDeclared(std::vector<std::string_view> &types) {
     for (auto &type: types) { // NOLINT
         if (!this->type_ids_map.contains(NameToDescriptor(type))) {

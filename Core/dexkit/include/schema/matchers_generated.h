@@ -77,6 +77,9 @@ struct ClassMatcherBuilder;
 struct BatchUsingStringsMatcher;
 struct BatchUsingStringsMatcherBuilder;
 
+struct InstructionMatcher;
+struct InstructionMatcherBuilder;
+
 enum class AnnotationEncodeValueMatcher : uint8_t {
   NONE = 0,
   EncodeValueByte = 1,
@@ -1333,7 +1336,8 @@ struct MethodMatcher FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
     VT_PROTO_SHORTY = 32,
     VT_ALL_OF = 34,
     VT_ANY_OF = 36,
-    VT_NONE_OF = 38
+    VT_NONE_OF = 38,
+    VT_INSTRUCTIONS = 40
   };
   const dexkit::schema::StringMatcher *method_name() const {
     return GetPointer<const dexkit::schema::StringMatcher *>(VT_METHOD_NAME);
@@ -1389,6 +1393,9 @@ struct MethodMatcher FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>> *none_of() const {
     return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>> *>(VT_NONE_OF);
   }
+  const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>> *instructions() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>> *>(VT_INSTRUCTIONS);
+  }
   bool Verify(::flatbuffers::Verifier &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_METHOD_NAME) &&
@@ -1433,6 +1440,9 @@ struct MethodMatcher FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
            VerifyOffset(verifier, VT_NONE_OF) &&
            verifier.VerifyVector(none_of()) &&
            verifier.VerifyVectorOfTables(none_of()) &&
+           VerifyOffset(verifier, VT_INSTRUCTIONS) &&
+           verifier.VerifyVector(instructions()) &&
+           verifier.VerifyVectorOfTables(instructions()) &&
            verifier.EndTable();
   }
 };
@@ -1495,6 +1505,9 @@ struct MethodMatcherBuilder {
   void add_none_of(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>> none_of) {
     fbb_.AddOffset(MethodMatcher::VT_NONE_OF, none_of);
   }
+  void add_instructions(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>>> instructions) {
+    fbb_.AddOffset(MethodMatcher::VT_INSTRUCTIONS, instructions);
+  }
   explicit MethodMatcherBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
@@ -1525,8 +1538,10 @@ inline ::flatbuffers::Offset<MethodMatcher> CreateMethodMatcher(
     ::flatbuffers::Offset<::flatbuffers::String> proto_shorty = 0,
     ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>> all_of = 0,
     ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>> any_of = 0,
-    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>> none_of = 0) {
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>> none_of = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>>> instructions = 0) {
   MethodMatcherBuilder builder_(_fbb);
+  builder_.add_instructions(instructions);
   builder_.add_none_of(none_of);
   builder_.add_any_of(any_of);
   builder_.add_all_of(all_of);
@@ -1572,7 +1587,8 @@ inline ::flatbuffers::Offset<MethodMatcher> CreateMethodMatcherDirect(
     const char *proto_shorty = nullptr,
     const std::vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>> *all_of = nullptr,
     const std::vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>> *any_of = nullptr,
-    const std::vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>> *none_of = nullptr) {
+    const std::vector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>> *none_of = nullptr,
+    const std::vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>> *instructions = nullptr) {
   auto using_strings__ = using_strings ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::StringMatcher>>(*using_strings) : 0;
   auto using_fields__ = using_fields ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::UsingFieldMatcher>>(*using_fields) : 0;
   auto using_numbers_type__ = using_numbers_type ? _fbb.CreateVector<dexkit::schema::Number>(*using_numbers_type) : 0;
@@ -1581,6 +1597,7 @@ inline ::flatbuffers::Offset<MethodMatcher> CreateMethodMatcherDirect(
   auto all_of__ = all_of ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>(*all_of) : 0;
   auto any_of__ = any_of ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>(*any_of) : 0;
   auto none_of__ = none_of ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::MethodMatcher>>(*none_of) : 0;
+  auto instructions__ = instructions ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>>(*instructions) : 0;
   return dexkit::schema::CreateMethodMatcher(
       _fbb,
       method_name,
@@ -1600,7 +1617,8 @@ inline ::flatbuffers::Offset<MethodMatcher> CreateMethodMatcherDirect(
       proto_shorty__,
       all_of__,
       any_of__,
-      none_of__);
+      none_of__,
+      instructions__);
 }
 
 struct MethodsMatcher FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
@@ -2334,6 +2352,204 @@ inline ::flatbuffers::Offset<BatchUsingStringsMatcher> CreateBatchUsingStringsMa
       _fbb,
       union_key__,
       using_strings__);
+}
+
+struct InstructionMatcher FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
+  typedef InstructionMatcherBuilder Builder;
+  struct Traits;
+  enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
+    VT_OPCODES = 4,
+    VT_OPERAND = 6,
+    VT_LITERAL = 8,
+    VT_OWNER = 10,
+    VT_SAME_OWNER = 12,
+    VT_NAME = 14,
+    VT_TYPE = 16,
+    VT_PARAMETERS = 18,
+    VT_BEFORE = 20,
+    VT_MIN_GAP = 22,
+    VT_MAX_GAP = 24,
+    VT_ALTERNATIVES = 26
+  };
+  const ::flatbuffers::Vector<uint8_t> *opcodes() const {
+    return GetPointer<const ::flatbuffers::Vector<uint8_t> *>(VT_OPCODES);
+  }
+  dexkit::schema::OperandType operand() const {
+    return static_cast<dexkit::schema::OperandType>(GetField<int8_t>(VT_OPERAND, 0));
+  }
+  int64_t literal() const {
+    return GetField<int64_t>(VT_LITERAL, 0);
+  }
+  const dexkit::schema::StringMatcher *owner() const {
+    return GetPointer<const dexkit::schema::StringMatcher *>(VT_OWNER);
+  }
+  bool same_owner() const {
+    return GetField<uint8_t>(VT_SAME_OWNER, 0) != 0;
+  }
+  const dexkit::schema::StringMatcher *name() const {
+    return GetPointer<const dexkit::schema::StringMatcher *>(VT_NAME);
+  }
+  const dexkit::schema::StringMatcher *type() const {
+    return GetPointer<const dexkit::schema::StringMatcher *>(VT_TYPE);
+  }
+  const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::StringMatcher>> *parameters() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::StringMatcher>> *>(VT_PARAMETERS);
+  }
+  bool before() const {
+    return GetField<uint8_t>(VT_BEFORE, 0) != 0;
+  }
+  uint32_t min_gap() const {
+    return GetField<uint32_t>(VT_MIN_GAP, 0);
+  }
+  uint32_t max_gap() const {
+    return GetField<uint32_t>(VT_MAX_GAP, 2147483647);
+  }
+  const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>> *alternatives() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>> *>(VT_ALTERNATIVES);
+  }
+  bool Verify(::flatbuffers::Verifier &verifier) const {
+    return VerifyTableStart(verifier) &&
+           VerifyOffset(verifier, VT_OPCODES) &&
+           verifier.VerifyVector(opcodes()) &&
+           VerifyField<int8_t>(verifier, VT_OPERAND, 1) &&
+           VerifyField<int64_t>(verifier, VT_LITERAL, 8) &&
+           VerifyOffset(verifier, VT_OWNER) &&
+           verifier.VerifyTable(owner()) &&
+           VerifyField<uint8_t>(verifier, VT_SAME_OWNER, 1) &&
+           VerifyOffset(verifier, VT_NAME) &&
+           verifier.VerifyTable(name()) &&
+           VerifyOffset(verifier, VT_TYPE) &&
+           verifier.VerifyTable(type()) &&
+           VerifyOffset(verifier, VT_PARAMETERS) &&
+           verifier.VerifyVector(parameters()) &&
+           verifier.VerifyVectorOfTables(parameters()) &&
+           VerifyField<uint8_t>(verifier, VT_BEFORE, 1) &&
+           VerifyField<uint32_t>(verifier, VT_MIN_GAP, 4) &&
+           VerifyField<uint32_t>(verifier, VT_MAX_GAP, 4) &&
+           VerifyOffset(verifier, VT_ALTERNATIVES) &&
+           verifier.VerifyVector(alternatives()) &&
+           verifier.VerifyVectorOfTables(alternatives()) &&
+           verifier.EndTable();
+  }
+};
+
+struct InstructionMatcherBuilder {
+  typedef InstructionMatcher Table;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_opcodes(::flatbuffers::Offset<::flatbuffers::Vector<uint8_t>> opcodes) {
+    fbb_.AddOffset(InstructionMatcher::VT_OPCODES, opcodes);
+  }
+  void add_operand(dexkit::schema::OperandType operand) {
+    fbb_.AddElement<int8_t>(InstructionMatcher::VT_OPERAND, static_cast<int8_t>(operand), 0);
+  }
+  void add_literal(int64_t literal) {
+    fbb_.AddElement<int64_t>(InstructionMatcher::VT_LITERAL, literal, 0);
+  }
+  void add_owner(::flatbuffers::Offset<dexkit::schema::StringMatcher> owner) {
+    fbb_.AddOffset(InstructionMatcher::VT_OWNER, owner);
+  }
+  void add_same_owner(bool same_owner) {
+    fbb_.AddElement<uint8_t>(InstructionMatcher::VT_SAME_OWNER, static_cast<uint8_t>(same_owner), 0);
+  }
+  void add_name(::flatbuffers::Offset<dexkit::schema::StringMatcher> name) {
+    fbb_.AddOffset(InstructionMatcher::VT_NAME, name);
+  }
+  void add_type(::flatbuffers::Offset<dexkit::schema::StringMatcher> type) {
+    fbb_.AddOffset(InstructionMatcher::VT_TYPE, type);
+  }
+  void add_parameters(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::StringMatcher>>> parameters) {
+    fbb_.AddOffset(InstructionMatcher::VT_PARAMETERS, parameters);
+  }
+  void add_before(bool before) {
+    fbb_.AddElement<uint8_t>(InstructionMatcher::VT_BEFORE, static_cast<uint8_t>(before), 0);
+  }
+  void add_min_gap(uint32_t min_gap) {
+    fbb_.AddElement<uint32_t>(InstructionMatcher::VT_MIN_GAP, min_gap, 0);
+  }
+  void add_max_gap(uint32_t max_gap) {
+    fbb_.AddElement<uint32_t>(InstructionMatcher::VT_MAX_GAP, max_gap, 2147483647);
+  }
+  void add_alternatives(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>>> alternatives) {
+    fbb_.AddOffset(InstructionMatcher::VT_ALTERNATIVES, alternatives);
+  }
+  explicit InstructionMatcherBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
+        : fbb_(_fbb) {
+    start_ = fbb_.StartTable();
+  }
+  ::flatbuffers::Offset<InstructionMatcher> Finish() {
+    const auto end = fbb_.EndTable(start_);
+    auto o = ::flatbuffers::Offset<InstructionMatcher>(end);
+    return o;
+  }
+};
+
+inline ::flatbuffers::Offset<InstructionMatcher> CreateInstructionMatcher(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::Vector<uint8_t>> opcodes = 0,
+    dexkit::schema::OperandType operand = dexkit::schema::OperandType::None,
+    int64_t literal = 0,
+    ::flatbuffers::Offset<dexkit::schema::StringMatcher> owner = 0,
+    bool same_owner = false,
+    ::flatbuffers::Offset<dexkit::schema::StringMatcher> name = 0,
+    ::flatbuffers::Offset<dexkit::schema::StringMatcher> type = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::StringMatcher>>> parameters = 0,
+    bool before = false,
+    uint32_t min_gap = 0,
+    uint32_t max_gap = 2147483647,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>>> alternatives = 0) {
+  InstructionMatcherBuilder builder_(_fbb);
+  builder_.add_literal(literal);
+  builder_.add_alternatives(alternatives);
+  builder_.add_max_gap(max_gap);
+  builder_.add_min_gap(min_gap);
+  builder_.add_parameters(parameters);
+  builder_.add_type(type);
+  builder_.add_name(name);
+  builder_.add_owner(owner);
+  builder_.add_opcodes(opcodes);
+  builder_.add_before(before);
+  builder_.add_same_owner(same_owner);
+  builder_.add_operand(operand);
+  return builder_.Finish();
+}
+
+struct InstructionMatcher::Traits {
+  using type = InstructionMatcher;
+  static auto constexpr Create = CreateInstructionMatcher;
+};
+
+inline ::flatbuffers::Offset<InstructionMatcher> CreateInstructionMatcherDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    const std::vector<uint8_t> *opcodes = nullptr,
+    dexkit::schema::OperandType operand = dexkit::schema::OperandType::None,
+    int64_t literal = 0,
+    ::flatbuffers::Offset<dexkit::schema::StringMatcher> owner = 0,
+    bool same_owner = false,
+    ::flatbuffers::Offset<dexkit::schema::StringMatcher> name = 0,
+    ::flatbuffers::Offset<dexkit::schema::StringMatcher> type = 0,
+    const std::vector<::flatbuffers::Offset<dexkit::schema::StringMatcher>> *parameters = nullptr,
+    bool before = false,
+    uint32_t min_gap = 0,
+    uint32_t max_gap = 2147483647,
+    const std::vector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>> *alternatives = nullptr) {
+  auto opcodes__ = opcodes ? _fbb.CreateVector<uint8_t>(*opcodes) : 0;
+  auto parameters__ = parameters ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::StringMatcher>>(*parameters) : 0;
+  auto alternatives__ = alternatives ? _fbb.CreateVector<::flatbuffers::Offset<dexkit::schema::InstructionMatcher>>(*alternatives) : 0;
+  return dexkit::schema::CreateInstructionMatcher(
+      _fbb,
+      opcodes__,
+      operand,
+      literal,
+      owner,
+      same_owner,
+      name,
+      type,
+      parameters__,
+      before,
+      min_gap,
+      max_gap,
+      alternatives__);
 }
 
 inline bool VerifyAnnotationEncodeValueMatcher(::flatbuffers::Verifier &verifier, const void *obj, AnnotationEncodeValueMatcher type) {

@@ -295,6 +295,28 @@ private fun findMethodWithFuzzyParam(bridge: DexKitBridge) {
 }
 ```
 
+## 指令匹配
+
+下面的例子查找字符串常量后紧跟虚方法调用的方法。
+
+```kotlin
+@OptIn(DexKitExperimentalApi::class)
+fun findCalls(bridge: DexKitBridge) = bridge.findMethod {
+    matcher {
+        usingStrings("example")
+        instructions(listOf(
+            InstructionMatcher(
+                operand = InstructionMatcher.Operand.String,
+                type = StringMatcher("example", StringMatchType.Equals)
+            ),
+            InstructionMatcher(listOf(0x6e), gap = 0..0)
+        ))
+    }
+}
+```
+
+`gap` 表示两次命中之间隔了多少条指令。第一步从方法开头计数。设置 `before = true` 可以在上一步之前匹配。匹配时会考虑所有满足条件的位置，也支持中途反向查找。省略 opcode 列表时接受任意指令。只需匹配操作码时，也可以在 `opCodes` 中用 `-1` 匹配一条任意指令。
+
 ## 查询结果保存与读取
 
 使用 DexKit 查询到的结果如何序列化保存下来，以便下次使用呢？

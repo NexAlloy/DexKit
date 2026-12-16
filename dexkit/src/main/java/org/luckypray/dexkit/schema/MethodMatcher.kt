@@ -229,6 +229,19 @@ internal class `-MethodMatcher` : Table() {
         get() {
             val o = __offset(38); return if (o != 0) __vector_len(o) else 0
         }
+    fun instructions(j: Int) : `-InstructionMatcher`? = instructions(`-InstructionMatcher`(), j)
+    fun instructions(obj: `-InstructionMatcher`, j: Int) : `-InstructionMatcher`? {
+        val o = __offset(40)
+        return if (o != 0) {
+            obj.__assign(__indirect(__vector(o) + j * 4), bb)
+        } else {
+            null
+        }
+    }
+    val instructionsLength : Int
+        get() {
+            val o = __offset(40); return if (o != 0) __vector_len(o) else 0
+        }
     companion object {
         fun validateVersion() = Constants.FLATBUFFERS_23_5_26()
         fun getRootAsMethodMatcher(_bb: ByteBuffer): `-MethodMatcher` = getRootAsMethodMatcher(_bb, `-MethodMatcher`())
@@ -236,8 +249,9 @@ internal class `-MethodMatcher` : Table() {
             _bb.order(ByteOrder.LITTLE_ENDIAN)
             return (obj.__assign(_bb.getInt(_bb.position()) + _bb.position(), _bb))
         }
-        fun createMethodMatcher(builder: FlatBufferBuilder, methodNameOffset: Int, modifiersOffset: Int, accessFlagsOffset: Int, declaringClassOffset: Int, returnTypeOffset: Int, parametersOffset: Int, annotationsOffset: Int, opCodesOffset: Int, usingStringsOffset: Int, usingFieldsOffset: Int, usingNumbersTypeOffset: Int, usingNumbersOffset: Int, invokingMethodsOffset: Int, methodCallersOffset: Int, protoShortyOffset: Int, allOfOffset: Int, anyOfOffset: Int, noneOfOffset: Int) : Int {
-            builder.startTable(18)
+        fun createMethodMatcher(builder: FlatBufferBuilder, methodNameOffset: Int, modifiersOffset: Int, accessFlagsOffset: Int, declaringClassOffset: Int, returnTypeOffset: Int, parametersOffset: Int, annotationsOffset: Int, opCodesOffset: Int, usingStringsOffset: Int, usingFieldsOffset: Int, usingNumbersTypeOffset: Int, usingNumbersOffset: Int, invokingMethodsOffset: Int, methodCallersOffset: Int, protoShortyOffset: Int, allOfOffset: Int, anyOfOffset: Int, noneOfOffset: Int, instructionsOffset: Int) : Int {
+            builder.startTable(19)
+            addInstructions(builder, instructionsOffset)
             addNoneOf(builder, noneOfOffset)
             addAnyOf(builder, anyOfOffset)
             addAllOf(builder, allOfOffset)
@@ -258,7 +272,7 @@ internal class `-MethodMatcher` : Table() {
             addMethodName(builder, methodNameOffset)
             return endMethodMatcher(builder)
         }
-        fun startMethodMatcher(builder: FlatBufferBuilder) = builder.startTable(18)
+        fun startMethodMatcher(builder: FlatBufferBuilder) = builder.startTable(19)
         fun addMethodName(builder: FlatBufferBuilder, methodName: Int) = builder.addOffset(0, methodName, 0)
         fun addModifiers(builder: FlatBufferBuilder, modifiers: Int) = builder.addOffset(1, modifiers, 0)
         fun addAccessFlags(builder: FlatBufferBuilder, accessFlags: Int) = builder.addOffset(2, accessFlags, 0)
@@ -334,6 +348,15 @@ internal class `-MethodMatcher` : Table() {
             return builder.endVector()
         }
         fun startNoneOfVector(builder: FlatBufferBuilder, numElems: Int) = builder.startVector(4, numElems, 4)
+        fun addInstructions(builder: FlatBufferBuilder, instructions: Int) = builder.addOffset(18, instructions, 0)
+        fun createInstructionsVector(builder: FlatBufferBuilder, data: IntArray) : Int {
+            builder.startVector(4, data.size, 4)
+            for (i in data.size - 1 downTo 0) {
+                builder.addOffset(data[i])
+            }
+            return builder.endVector()
+        }
+        fun startInstructionsVector(builder: FlatBufferBuilder, numElems: Int) = builder.startVector(4, numElems, 4)
         fun endMethodMatcher(builder: FlatBufferBuilder) : Int {
             val o = builder.endTable()
             return o

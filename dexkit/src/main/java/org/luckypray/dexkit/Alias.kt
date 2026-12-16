@@ -42,6 +42,7 @@ internal typealias InnerFieldsMatcher = org.luckypray.dexkit.schema.`-FieldsMatc
 internal typealias InnerFindClass = org.luckypray.dexkit.schema.`-FindClass`
 internal typealias InnerFindField = org.luckypray.dexkit.schema.`-FindField`
 internal typealias InnerFindMethod = org.luckypray.dexkit.schema.`-FindMethod`
+internal typealias InnerInstructionMatcher = org.luckypray.dexkit.schema.`-InstructionMatcher`
 internal typealias InnerInstructionMeta = org.luckypray.dexkit.schema.`-InstructionMeta`
 internal typealias InnerInstructionMetaArrayHolder = org.luckypray.dexkit.schema.`-InstructionMetaArrayHolder`
 internal typealias InnerIntRange = org.luckypray.dexkit.schema.`-IntRange`

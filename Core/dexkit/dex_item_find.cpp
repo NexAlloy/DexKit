@@ -19,6 +19,7 @@
 // <https://github.com/LuckyPray/DexKit/blob/master/LICENSE>.
 
 #include "dex_item.h"
+#include "utils/dex_descriptor_util.h"
 #include "internal/using_strings_prefilter.h"
 
 namespace dexkit {
@@ -296,8 +297,56 @@ DexItem::FindMethod(
         if (query->in_methods() && !in_method_set.contains(method_idx)) return false;
         return true;
     };
+    // Compare local type IDs before walking class hierarchies or references.
+    // An exact parameter (prefer a reference type) is usually much more selective
+    // than the return type. Keep the normal matcher as the source of truth.
+    const auto *matcher = query->matcher();
+    const auto *params = matcher && matcher->parameters() ? matcher->parameters()->parameters() : nullptr;
+    auto exact_type = [&](const schema::ClassMatcher *type) -> std::optional<uint32_t> {
+        const auto *name = type ? type->class_name() : nullptr;
+        if (!name || !name->value() || !name->value()->size() || name->ignore_case()
+            || name->match_type() != schema::StringMatchType::Equal) return std::nullopt;
+        const auto value = name->value()->string_view();
+        // Partial and array type names use the full descriptor matcher.
+        if (value.find('[') != std::string_view::npos) return std::nullopt;
+        const auto entry = type_ids_map.find(NameToDescriptor(value));
+        return entry == type_ids_map.end() ? UINT32_MAX : entry->second;
+    };
+    std::optional<uint32_t> return_id, param_id;
+    uint32_t param_index = 0;
+    if (matcher && !matcher->using_strings() && !query->in_methods() && !query->in_classes()) {
+        return_id = exact_type(matcher->return_type());
+        if (return_id == UINT32_MAX) return {};
+        for (uint32_t i = 0; params && i < params->size(); ++i) {
+            auto id = exact_type(params->Get(i)->parameter_type());
+            if (!id) continue;
+            if (*id == UINT32_MAX) return {};
+            param_index = i;
+            param_id = id;
+            if (type_names[*id].size() > 1) break;
+        }
+    }
+    const auto *owner = matcher ? matcher->declaring_class() : nullptr;
+    uint32_t previous_owner = UINT32_MAX;
+    bool owner_matches = false;
     auto try_match_method = [&](uint32_t method_idx) {
         if (!in_scope(method_idx)) return false;
+        const auto &method = reader.MethodIds()[method_idx];
+        if (return_id && reader.ProtoIds()[method.proto_idx].return_type_idx != *return_id) return false;
+        if (params) {
+            const auto *types = proto_type_list[method.proto_idx];
+            if (params->size() != (types ? types->size : 0)) return false;
+            if (param_id && types->list[param_index].type_idx != *param_id) return false;
+        }
+        // DEX method IDs are grouped by owner. Reject all its remaining methods
+        // without rebuilding the same interface/superclass match for each one.
+        if (owner && (owner->interfaces() || owner->super_class())) {
+            if (previous_owner != method.class_idx) {
+                previous_owner = method.class_idx;
+                owner_matches = IsClassMatched(previous_owner, owner);
+            }
+            if (!owner_matches) return false;
+        }
         if (prefilter_plan && !MayMatchMethodUsingStringsPrefilter(method_idx, *prefilter_plan)) return false;
         if (!IsMethodMatched(method_idx, query->matcher())) return false;
         find_result.emplace_back(method_idx);

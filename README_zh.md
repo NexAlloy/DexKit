@@ -374,6 +374,10 @@ class MainHook : IXposedHookLoadPackage {
 
 </p></details>
 
+## 指令匹配
+
+实验性 API `MethodMatcher.instructions` 在原生层匹配指令顺序、操作数和相对位置。参见[指令匹配示例](doc-source/src/zh-cn/guide/example.md#指令匹配)。
+
 ## 修饰符与 DEX 访问标志
 
 匹配器和结果对象提供两个独立的入口：

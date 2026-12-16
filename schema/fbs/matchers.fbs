@@ -120,6 +120,7 @@ table MethodMatcher {
     all_of: [MethodMatcher];
     any_of: [MethodMatcher];
     none_of: [MethodMatcher];
+    instructions: [InstructionMatcher];
 }
 
 table MethodsMatcher {
@@ -173,4 +174,20 @@ table ClassMatcher {
 table BatchUsingStringsMatcher {
     union_key: string;
     using_strings: [StringMatcher];
+}
+
+// Distances count intervening instructions. The first step starts at index zero.
+table InstructionMatcher {
+    opcodes: [uint8];
+    operand: OperandType;
+    literal: int64;
+    owner: StringMatcher;
+    same_owner: bool;
+    name: StringMatcher;
+    type: StringMatcher;
+    parameters: [StringMatcher];
+    before: bool;
+    min_gap: uint32;
+    max_gap: uint32 = 2147483647;
+    alternatives: [InstructionMatcher];
 }

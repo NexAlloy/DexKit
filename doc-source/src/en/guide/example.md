@@ -302,6 +302,28 @@ private fun findMethodWithFuzzyParam(bridge: DexKitBridge) {
 }
 ```
 
+## Instruction matching
+
+The following example looks for a string constant followed immediately by a virtual call. Use the matching native library.
+
+```kotlin
+@OptIn(DexKitExperimentalApi::class)
+fun findCalls(bridge: DexKitBridge) = bridge.findMethod {
+    matcher {
+        usingStrings("example")
+        instructions(listOf(
+            InstructionMatcher(
+                operand = InstructionMatcher.Operand.String,
+                type = StringMatcher("example", StringMatchType.Equals)
+            ),
+            InstructionMatcher(listOf(0x6e), gap = 0..0)
+        ))
+    }
+}
+```
+
+A gap counts the instructions between two matches. The first gap counts from the start of the method. Use `before = true` for a step before the previous match. Every reachable position is considered, including when a later step reverses direction. Omitting the opcode list allows any opcode. For the simpler `opCodes` API, use `-1` to match exactly one arbitrary instruction.
+
 ## Saving and Retrieving Query Results
 
 How can you serialize and save the results obtained from DexKit queries for later use?
